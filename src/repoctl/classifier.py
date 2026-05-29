@@ -41,31 +41,13 @@ _NON_DOCUMENT_PREFIXES = (
     "index/schema/",
     "index/knowledge/",
 )
-_FALLBACK_PREFIXES: tuple[tuple[str, str, str], ...] = (
-    ("program/approved/policies/", "policy_snapshot", "program"),
-    ("program/policies/", "policy_working", "program"),
-    ("program/standards/", "standard", "program"),
-    ("program/records/", "program_record", "program"),
-    ("program/governance/", "governance", "program"),
-    ("program/training/", "training", "program"),
-    ("procedures/", "procedure", "procedures"),
-    ("controls/", "control_reference", "controls"),
-    ("risks/", "risk_or_issue_register", "risks"),
-    ("tasks/", "task_or_tracker", "tasks"),
-    ("plans/", "plan", "plans"),
-    ("references/", "reference", "references"),
-    ("evidence/raw/", "raw_evidence", "evidence"),
-    ("evidence/", "evidence_record", "evidence"),
-    ("audits/", "audit_material", "audits"),
-    ("vendors/", "vendor_material", "vendors"),
-    ("templates/", "template", "templates"),
-    ("docs/", "operator_or_support_doc", "docs"),
-    ("reports/", "report", "reports"),
-    ("archive/", "archived_material", "archive"),
-    ("working/", "working_material", "working"),
-    ("program/", "program_document", "program"),
-)
-_CANONICAL_FALSE_PREFIXES = ("working/", "archive/", "reports/", "audits/", "evidence/raw/")
+_SOURCE_KIND_DOC_TYPES = {
+    "markdown": "markdown_document",
+    "pdf": "pdf_document",
+    "docx": "docx_document",
+    "image": "image_document",
+}
+_CANONICAL_FALSE_PREFIXES = ("archive/", "working/")
 _ALLOWED_OVERRIDE_FIELDS = frozenset({"title", "doc_type", "domain", "status", "canonical", "source_kind", "summary"})
 
 
@@ -433,15 +415,9 @@ def _select_scalar_rule(
 
 
 def _fallback_classification(path: str, detected_source_kind: str) -> tuple[str, str]:
-    for prefix, doc_type, domain in _FALLBACK_PREFIXES:
-        if path.startswith(prefix):
-            return doc_type, domain
-    if detected_source_kind == "markdown":
-        return "repo_document", "repo"
-    parts = PurePosixPath(path).parts
-    if parts:
-        return "supporting_artifact", parts[0]
-    return "supporting_artifact", "repo"
+    """Return a domain-neutral classification when no config rule matches."""
+    doc_type = _SOURCE_KIND_DOC_TYPES.get(detected_source_kind, "supporting_artifact")
+    return doc_type, "repo"
 
 
 def _default_canonical(path: str) -> bool:
@@ -449,12 +425,10 @@ def _default_canonical(path: str) -> bool:
 
 
 def _default_status(path: str) -> str:
-    if path.startswith("program/approved/policies/"):
-        return "approved"
-    if path.startswith("working/"):
-        return "draft"
     if path.startswith("archive/"):
         return "archived"
+    if path.startswith("working/"):
+        return "draft"
     return "active"
 
 

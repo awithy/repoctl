@@ -236,7 +236,7 @@ Read-only references:
 
 ---
 
-## Task 4: Replace infosec-specific default configuration with generic defaults
+## Task 4: Replace infosec-specific default configuration with generic defaults - DONE
 
 ### Goal
 
