@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "repoctl"
+version = "0.1.0"
+description = "Repo-agnostic indexing, search, and navigation CLI for local directories"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "PyYAML>=6,<7",
+  "typer>=0.12,<1",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8,<9",
+]
+
+[project.scripts]
+repoctl = "repoctl.cli:app"
+
+[tool.setuptools.packages.find]
+where = ["src"]
