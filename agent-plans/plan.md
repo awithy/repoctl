@@ -124,7 +124,7 @@ Read-only references:
 
 ---
 
-## Task 2: Copy and rewrite generic core modules
+## Task 2: Copy and rewrite generic core modules - DONE
 
 ### Goal
 
