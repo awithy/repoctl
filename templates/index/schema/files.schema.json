@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "repoctl file record",
+  "description": "Deterministic inventory record for a discovered repository file.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["path", "extension", "size_bytes", "mtime", "included", "index_mode", "reason"],
+  "properties": {
+    "path": {"type": "string", "minLength": 1},
+    "extension": {"type": "string"},
+    "size_bytes": {"type": "integer", "minimum": 0},
+    "mtime": {"type": "string", "format": "date-time"},
+    "sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+    "included": {"type": "boolean"},
+    "index_mode": {"type": "string", "enum": ["full_text", "metadata_only", "excluded"]},
+    "reason": {"type": "string", "minLength": 1}
+  }
+}

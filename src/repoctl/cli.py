@@ -71,6 +71,79 @@ def _version_text() -> str:
     return f"repoctl {__version__}"
 
 
+def _template_index_root() -> Path:
+    """Return the index scaffold template directory."""
+    source_template = Path(__file__).resolve().parents[2] / "templates" / "index"
+    if source_template.exists():
+        return source_template
+    return Path(__file__).resolve().parent / "_templates" / "index"
+
+
+def _run_init(*, force: bool = False, dry_run: bool = False) -> dict[str, Any]:
+    """Create the tracked index scaffold in the current repository."""
+    repo_root = Path.cwd()
+    template_root = _template_index_root()
+    if not template_root.exists():
+        raise ConfigError(f"repoctl template directory not found: {template_root}")
+
+    records: list[dict[str, str]] = []
+    for template_file in sorted(path for path in template_root.rglob("*") if path.is_file()):
+        relative_path = template_file.relative_to(template_root)
+        destination = repo_root / "index" / relative_path
+        exists = destination.exists()
+        if exists and not force:
+            action = "skip"
+        elif exists and force:
+            action = "overwrite"
+        else:
+            action = "create"
+
+        if not dry_run and action != "skip":
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_bytes(template_file.read_bytes())
+
+        records.append(
+            {
+                "action": action,
+                "path": destination.relative_to(repo_root).as_posix(),
+            }
+        )
+
+    counts = {
+        "create": sum(1 for record in records if record["action"] == "create"),
+        "overwrite": sum(1 for record in records if record["action"] == "overwrite"),
+        "skip": sum(1 for record in records if record["action"] == "skip"),
+    }
+    return {
+        "dry_run": dry_run,
+        "force": force,
+        "template_root": template_root.as_posix(),
+        "index_root": (repo_root / "index").as_posix(),
+        "counts": counts,
+        "files": records,
+    }
+
+
+def _render_init_summary(payload: dict[str, Any]) -> str:
+    verb = "Would initialize" if payload["dry_run"] else "Initialized"
+    lines = [
+        f"{verb} repoctl scaffold at {payload['index_root']}",
+        (
+            "Files: "
+            f"create={payload['counts']['create']}, "
+            f"overwrite={payload['counts']['overwrite']}, "
+            f"skip={payload['counts']['skip']}"
+        ),
+    ]
+    for record in payload["files"]:
+        lines.append(f"- {record['action']}: {record['path']}")
+    if payload["counts"]["skip"] and not payload["force"]:
+        lines.append("Existing files were left unchanged. Re-run with --force to overwrite scaffold files.")
+    if payload["dry_run"]:
+        lines.append("Dry run only; no files were written.")
+    return "\n".join(lines)
+
+
 def _run_index_build() -> tuple[dict[str, Path], dict[str, object]]:
     repo_root = Path.cwd()
     created = ensure_runtime_directories(repo_root)
@@ -492,6 +565,18 @@ if typer is not None:
         """Print the repoctl version."""
         typer.echo(_version_text())
 
+    @app.command("init")
+    def init_command(
+        force: bool = typer.Option(False, "--force", help="Overwrite existing scaffold files."),
+        dry_run: bool = typer.Option(False, "--dry-run", help="Show what would be created without writing files."),
+    ) -> None:
+        """Create the tracked index/config/schema/knowledge scaffold in this directory."""
+        try:
+            payload = _run_init(force=force, dry_run=dry_run)
+            _emit(payload, as_json=False, renderer=_render_init_summary)
+        except Exception as exc:  # pragma: no cover - delegated to shared error handler
+            _handle_query_exception_typer(exc)
+
     @index_app.command("build")
     def index_build(
         json_output: bool = typer.Option(False, "--json", help="Emit machine-readable JSON output."),
@@ -868,6 +953,10 @@ else:
         parser.add_argument("--version", action="store_true", help="print the repoctl version and exit")
         subparsers = parser.add_subparsers(dest="command")
 
+        init_parser = subparsers.add_parser("init", help="Create the tracked repoctl index scaffold.")
+        init_parser.add_argument("--force", action="store_true", help="overwrite existing scaffold files")
+        init_parser.add_argument("--dry-run", dest="dry_run", action="store_true", help="show what would be created without writing files")
+
         index_parser = subparsers.add_parser("index", help="Index lifecycle commands.")
         index_subparsers = index_parser.add_subparsers(dest="index_command")
         index_build_parser = index_subparsers.add_parser("build", help="Build the deterministic repository index.")
@@ -994,6 +1083,14 @@ else:
         if args.version:
             print(_version_text())
             return
+
+        if args.command == "init":
+            try:
+                payload = _run_init(force=args.force, dry_run=args.dry_run)
+                _emit(payload, as_json=False, renderer=_render_init_summary)
+                return
+            except Exception as exc:
+                raise SystemExit(_handle_query_exception(exc)) from exc
 
         if args.command == "index" and args.index_command == "build":
             try:

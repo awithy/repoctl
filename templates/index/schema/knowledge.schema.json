@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "repoctl knowledge record",
+  "description": "Curated or AI-suggested semantic assertion stored outside deterministic generated outputs.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["knowledge_id", "from_id", "relation", "to_id", "payload", "source_type", "status", "confidence", "created_at", "created_by", "reviewed_at", "reviewed_by", "evidence"],
+  "properties": {
+    "knowledge_id": {"type": "string", "minLength": 1},
+    "from_id": {"type": "string", "minLength": 1},
+    "relation": {"type": "string", "minLength": 1},
+    "to_id": {"type": ["string", "null"]},
+    "payload": {"type": ["object", "null"]},
+    "source_type": {"type": "string", "enum": ["curated", "ai_suggested", "rejected"]},
+    "status": {"type": "string", "enum": ["suggested", "accepted", "rejected"]},
+    "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "created_at": {"type": "string", "format": "date-time"},
+    "created_by": {"type": "string", "minLength": 1},
+    "reviewed_at": {"type": ["string", "null"], "format": "date-time"},
+    "reviewed_by": {"type": ["string", "null"]},
+    "evidence": {"type": "array", "items": {"type": "object"}}
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "repoctl chunk record",
+  "description": "Deterministic chunk derived from a document heading boundary.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["chunk_id", "doc_id", "path", "title", "heading", "heading_level", "anchor", "ordinal", "text", "token_estimate"],
+  "properties": {
+    "chunk_id": {"type": "string", "minLength": 1},
+    "doc_id": {"type": "string", "pattern": "^doc:.+"},
+    "path": {"type": "string", "minLength": 1},
+    "title": {"type": "string", "minLength": 1},
+    "heading": {"type": ["string", "null"]},
+    "heading_level": {"type": ["integer", "null"], "minimum": 1, "maximum": 6},
+    "anchor": {"type": ["string", "null"]},
+    "ordinal": {"type": "integer", "minimum": 0},
+    "text": {"type": "string", "minLength": 1},
+    "token_estimate": {"type": "integer", "minimum": 0}
+  }
+}

@@ -23,3 +23,6 @@ repoctl = "repoctl.cli:app"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+repoctl = ["_templates/index/**/*"]

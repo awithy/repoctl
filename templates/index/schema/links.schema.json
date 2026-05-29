@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "repoctl link record",
+  "description": "Extracted link or mention from a document, before or after deterministic resolution.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["from_doc_id", "from_anchor", "link_type", "link_text", "raw_target", "to_doc_id", "to_path", "to_anchor", "resolved"],
+  "properties": {
+    "from_doc_id": {"type": "string", "pattern": "^doc:.+"},
+    "from_anchor": {"type": ["string", "null"]},
+    "link_type": {"type": "string", "enum": ["markdown_link", "repo_path_mention", "external_ref", "filename_mention"]},
+    "link_text": {"type": "string", "minLength": 1},
+    "raw_target": {"type": "string", "minLength": 1},
+    "to_doc_id": {"type": ["string", "null"], "pattern": "^doc:.+"},
+    "to_path": {"type": ["string", "null"]},
+    "to_anchor": {"type": ["string", "null"]},
+    "resolved": {"type": "boolean"}
+  }
+}

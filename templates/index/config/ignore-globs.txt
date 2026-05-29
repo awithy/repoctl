@@ -1,0 +1,3 @@
+# Additional repo-specific ignore globs, one per line.
+# Example:
+# tmp/**

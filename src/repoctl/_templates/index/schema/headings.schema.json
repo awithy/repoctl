@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "repoctl heading record",
+  "description": "Heading extracted from a Markdown document with stable anchor and line provenance.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["doc_id", "ordinal", "level", "heading", "anchor", "line_start", "line_end"],
+  "properties": {
+    "doc_id": {"type": "string", "pattern": "^doc:.+"},
+    "ordinal": {"type": "integer", "minimum": 0},
+    "level": {"type": "integer", "minimum": 1, "maximum": 6},
+    "heading": {"type": "string", "minLength": 1},
+    "anchor": {"type": "string", "minLength": 1},
+    "line_start": {"type": "integer", "minimum": 1},
+    "line_end": {"type": "integer", "minimum": 1}
+  }
+}

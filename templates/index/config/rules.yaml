@@ -1,0 +1,34 @@
+version: 1
+
+exclude:
+  - .git/**
+  - .venv/**
+  - venv/**
+  - node_modules/**
+  - __pycache__/**
+  - index/generated/**
+  - index/reports/**
+
+metadata_only:
+  - "**/*.pdf"
+  - "**/*.docx"
+  - "**/*.png"
+  - "**/*.jpg"
+  - "**/*.jpeg"
+  - "**/*.gif"
+  - "**/*.webp"
+  - "**/*.csv"
+  - "**/*.json"
+  - "**/*.sqlite"
+
+classification_rules:
+  - path_glob: "**/*.md"
+    doc_type: markdown_document
+    domain: repo
+    canonical: true
+    status: active
+    source_kind: markdown
+
+canonicality_rules: []
+status_rules: []
+special_extractors: []

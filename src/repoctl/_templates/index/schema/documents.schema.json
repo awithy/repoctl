@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "repoctl document record",
+  "description": "Deterministic logical document record derived from the file inventory.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["doc_id", "path", "title", "doc_type", "domain", "status", "canonical", "source_kind", "extension", "mtime", "word_count", "heading_count", "metadata_json"],
+  "properties": {
+    "doc_id": {"type": "string", "pattern": "^doc:.+"},
+    "path": {"type": "string", "minLength": 1},
+    "title": {"type": ["string", "null"]},
+    "doc_type": {"type": "string", "minLength": 1},
+    "domain": {"type": "string", "minLength": 1},
+    "status": {"type": "string", "enum": ["approved", "active", "draft", "archived", "unknown"]},
+    "canonical": {"type": "boolean"},
+    "source_kind": {"type": "string", "enum": ["markdown", "pdf", "docx", "image", "other"]},
+    "extension": {"type": "string"},
+    "mtime": {"type": "string", "format": "date-time"},
+    "sha256": {"type": ["string", "null"], "pattern": "^[0-9a-f]{64}$"},
+    "word_count": {"type": ["integer", "null"], "minimum": 0},
+    "heading_count": {"type": ["integer", "null"], "minimum": 0},
+    "metadata_json": {"type": "object"},
+    "summary": {"type": ["string", "null"]}
+  }
+}

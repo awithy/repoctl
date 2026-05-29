@@ -178,7 +178,7 @@ Read-only references:
 
 ---
 
-## Task 3: Add `repoctl init` and generic templates
+## Task 3: Add `repoctl init` and generic templates - DONE
 
 ### Goal
 

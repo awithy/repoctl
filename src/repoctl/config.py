@@ -248,7 +248,10 @@ def _read_glob_list(data: dict[str, Any], key: str, location: str) -> list[str]:
 
 def _load_yaml(path: Path) -> Any:
     if not path.exists():
-        raise ConfigError(f"missing config file: {path}")
+        message = f"missing config file: {path}"
+        if path.name == "rules.yaml" and path.parent.name == "config":
+            message += ". Run `repoctl init` from the repository root to create the default scaffold."
+        raise ConfigError(message)
     try:
         with path.open("r", encoding="utf-8") as handle:
             return yaml.safe_load(handle) or {}

@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "repoctl relationship record",
+  "description": "Deterministic or reviewed relationship between documents and extracted items.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["relationship_id", "from_id", "from_kind", "relation", "to_id", "to_kind", "to_path", "source_type", "evidence_json", "confidence", "status"],
+  "properties": {
+    "relationship_id": {"type": "string", "minLength": 1},
+    "from_id": {"type": "string", "minLength": 1},
+    "from_kind": {"type": "string", "enum": ["document", "item"]},
+    "relation": {"type": "string", "minLength": 1},
+    "to_id": {"type": ["string", "null"]},
+    "to_kind": {"type": ["string", "null"], "enum": ["document", "item", null]},
+    "to_path": {"type": ["string", "null"]},
+    "source_type": {"type": "string", "enum": ["extracted", "rule", "curated", "ai_suggested"]},
+    "evidence_json": {"type": "object"},
+    "confidence": {"type": ["number", "null"], "minimum": 0, "maximum": 1},
+    "status": {"type": ["string", "null"]}
+  },
+  "anyOf": [
+    {"required": ["to_id"], "properties": {"to_id": {"type": "string", "minLength": 1}}},
+    {"required": ["to_path"], "properties": {"to_path": {"type": "string", "minLength": 1}}}
+  ]
+}
