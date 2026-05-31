@@ -249,3 +249,7 @@ The project template `.gitignore` excludes generated index output. If you initia
 - Structured extraction is opt-in.
 - AI and human-added knowledge is review-gated and cannot override source content.
 - The base tool avoids domain-specific assumptions and favors simple configuration over hidden behavior.
+
+## Migration notes
+
+For details on how this standalone boilerplate was extracted from the original infosec implementation, see [docs/migration-from-infosec-repoctl.md](docs/migration-from-infosec-repoctl.md).
