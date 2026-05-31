@@ -420,7 +420,7 @@ Read-only references:
 
 ---
 
-## Task 7: Generalize catalog views and generated reports
+## Task 7: Generalize catalog views and generated reports - DONE
 
 ### Goal
 

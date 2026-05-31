@@ -27,7 +27,6 @@ _CORE_TABLES = (
 )
 _FTS_TABLES = ("documents_fts", "chunks_fts", "record_items_fts")
 _VIEWS = (
-    "latest_policy_snapshots",
     "due_items",
     "stale_docs",
     "broken_links",
@@ -217,19 +216,27 @@ def render_relationship_summary(connection: sqlite3.Connection) -> str:
     ):
         lines.append(f"| `{row['to_id']}` | {row['relationship_count']} |")
 
-    lines.extend(["", "## Latest policy snapshots", "", "| Working policy | Latest approved snapshot | Approval date | Version |", "| --- | --- | --- | --- |"])
+    lines.extend(["", "## Item backlinks by kind", "", "| Item kind | Backlinks |", "| --- | ---: |"])
     for row in connection.execute(
         """
-        SELECT working_path, snapshot_path, snapshot_approval_date, snapshot_version
-        FROM latest_policy_snapshots
-        ORDER BY working_path
+        SELECT item_kind, COUNT(*) AS backlink_count
+        FROM item_backlinks
+        GROUP BY item_kind
+        ORDER BY backlink_count DESC, item_kind
         """
     ):
-        approval_date = row["snapshot_approval_date"] or ""
-        snapshot_version = row["snapshot_version"] or ""
-        lines.append(
-            f"| `{row['working_path']}` | `{row['snapshot_path']}` | {approval_date} | {snapshot_version} |"
-        )
+        lines.append(f"| {row['item_kind']} | {row['backlink_count']} |")
+
+    lines.extend(["", "## Item backlinks by relation", "", "| Relation | Backlinks |", "| --- | ---: |"])
+    for row in connection.execute(
+        """
+        SELECT relation, COUNT(*) AS backlink_count
+        FROM item_backlinks
+        GROUP BY relation
+        ORDER BY backlink_count DESC, relation
+        """
+    ):
+        lines.append(f"| {row['relation']} | {row['backlink_count']} |")
 
     return "\n".join(lines).rstrip() + "\n"
 
@@ -744,41 +751,6 @@ def _populate_fts(
 def _create_views(connection: sqlite3.Connection) -> None:
     connection.executescript(
         """
-        CREATE VIEW latest_policy_snapshots AS
-        WITH ranked_snapshots AS (
-          SELECT
-            r.to_id AS working_doc_id,
-            wd.path AS working_path,
-            r.from_id AS snapshot_doc_id,
-            sd.path AS snapshot_path,
-            sd.title AS snapshot_title,
-            r.evidence_snapshot_approval_date AS snapshot_approval_date,
-            r.evidence_snapshot_version AS snapshot_version,
-            COALESCE(r.evidence_latest_approved, 0) AS latest_approved,
-            ROW_NUMBER() OVER (
-              PARTITION BY r.to_id
-              ORDER BY COALESCE(r.evidence_latest_approved, 0) DESC,
-                       COALESCE(r.evidence_snapshot_approval_date, '') DESC,
-                       COALESCE(r.evidence_snapshot_version, '') DESC,
-                       sd.path DESC
-            ) AS row_number
-          FROM relationships r
-          LEFT JOIN documents sd ON sd.doc_id = r.from_id
-          LEFT JOIN documents wd ON wd.doc_id = r.to_id
-          WHERE r.relation = 'approved_snapshot_of'
-        )
-        SELECT
-          working_doc_id,
-          working_path,
-          snapshot_doc_id,
-          snapshot_path,
-          snapshot_title,
-          snapshot_approval_date,
-          snapshot_version,
-          latest_approved
-        FROM ranked_snapshots
-        WHERE row_number = 1;
-
         CREATE VIEW due_items AS
         WITH cutoff AS (
           SELECT value AS as_of_date FROM build_metadata WHERE key = 'as_of_date'

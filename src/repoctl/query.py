@@ -260,7 +260,6 @@ def find_targets(
             "SELECT alias, target_kind, target_id, target_path FROM aliases WHERE resolved = 1 ORDER BY alias"
         ).fetchall()
         alias_map = _alias_target_map(alias_rows)
-        latest_snapshot_ids = _latest_snapshot_doc_ids(connection)
         results: list[dict[str, Any]] = []
 
         search_documents = kind is None
@@ -301,7 +300,6 @@ def find_targets(
                         "canonical": bool(record["canonical"]),
                         "match_reason": match["match_reason"],
                         "score": match["score"],
-                        "latest_policy_snapshot": record["doc_id"] in latest_snapshot_ids,
                         "aliases": list(alias_values),
                     }
                 )
@@ -633,18 +631,6 @@ def list_records(
         metadata = metadata_map(connection)
         as_of_date = metadata.get("as_of_date")
         due_within_end = _date_plus_days(as_of_date, due_within_days) if due_within_days is not None and as_of_date else None
-        latest_snapshots = {
-            str(row["working_doc_id"]): _row_to_dict(row)
-            for row in connection.execute(
-                "SELECT * FROM latest_policy_snapshots ORDER BY working_path, snapshot_path"
-            ).fetchall()
-        }
-        snapshot_working = {
-            str(row["snapshot_doc_id"]): _row_to_dict(row)
-            for row in connection.execute(
-                "SELECT * FROM latest_policy_snapshots ORDER BY snapshot_path"
-            ).fetchall()
-        }
         item_backlink_counts = {
             str(row["item_id"]): int(row["backlink_count"])
             for row in connection.execute(
@@ -666,13 +652,7 @@ def list_records(
                     continue
                 if canonical is not None and bool(document.get("canonical")) != canonical:
                     continue
-                documents.append(
-                    _document_list_entry(
-                        document,
-                        latest_snapshots=latest_snapshots,
-                        snapshot_working=snapshot_working,
-                    )
-                )
+                documents.append(_document_list_entry(document))
             documents.sort(key=lambda entry: (_document_sort_key(entry)))
             documents = documents[:limit]
 
@@ -835,15 +815,6 @@ def render_show_target(payload: dict[str, Any]) -> str:
                     f"- Knowledge inbound assertions: {payload['knowledge_counts']['inbound']}",
                 ]
             )
-        policy_links = payload["policy_links"]
-        if policy_links.get("latest_approved_snapshot"):
-            snapshot = policy_links["latest_approved_snapshot"]
-            lines.append(
-                f"- Latest approved snapshot: {snapshot['snapshot_path']} (v{snapshot.get('snapshot_version') or '?'}, {snapshot.get('snapshot_approval_date') or 'unknown date'})"
-            )
-        if policy_links.get("working_document"):
-            working = policy_links["working_document"]
-            lines.append(f"- Working document: {working['path']}")
         metadata_fields = document.get("metadata_json", {}).get("markdown", {}).get("metadata_fields", {})
         if metadata_fields:
             lines.append(f"- Metadata fields: {_format_mapping(metadata_fields)}")
@@ -1103,23 +1074,6 @@ def _show_document(
             (doc_id,),
         ).fetchall()
     ]
-    latest_snapshot_row = _fetch_optional(
-        connection,
-        "SELECT * FROM latest_policy_snapshots WHERE working_doc_id = ?",
-        (doc_id,),
-    )
-    working_doc = _fetch_optional(
-        connection,
-        """
-        SELECT d.*
-        FROM relationships r
-        JOIN documents d ON d.doc_id = r.to_id
-        WHERE r.from_id = ? AND r.relation = 'approved_snapshot_of'
-        ORDER BY d.path
-        LIMIT 1
-        """,
-        (doc_id,),
-    )
     knowledge_outbound = [
         _hydrate_relationship(connection, relationship, depth=1, direction="outbound")
         for relationship in (knowledge_edges or {}).get("outbound", [])
@@ -1148,10 +1102,6 @@ def _show_document(
         "inbound_relationships": inbound_relationships,
         "knowledge_outbound_relationships": knowledge_outbound,
         "knowledge_inbound_relationships": knowledge_inbound,
-        "policy_links": {
-            "latest_approved_snapshot": _row_to_dict(latest_snapshot_row) if latest_snapshot_row is not None else None,
-            "working_document": _row_to_dict(working_doc) if working_doc is not None else None,
-        },
         "stale": stale.to_dict(),
     }
 
@@ -1465,13 +1415,11 @@ def _item_find_match(record: dict[str, Any], query: str, aliases: tuple[str, ...
 def _find_sort_key(entry: dict[str, Any]) -> tuple[Any, ...]:
     if entry["kind"] == "document":
         status_penalty = _status_penalty(entry.get("status"))
-        snapshot_penalty = 0 if entry.get("latest_policy_snapshot") else 1
         canonical_penalty = 0 if entry.get("canonical") else 1
         return (
             int(entry["score"]),
             0,
             canonical_penalty,
-            snapshot_penalty,
             status_penalty,
             str(entry.get("path") or ""),
             str(entry.get("id") or ""),
@@ -1514,14 +1462,6 @@ def _alias_target_map(rows: list[sqlite3.Row]) -> dict[str, tuple[str, ...]]:
                 continue
             targets.setdefault(str(key), []).append(alias)
     return {key: tuple(sorted(values)) for key, values in targets.items()}
-
-
-
-def _latest_snapshot_doc_ids(connection: sqlite3.Connection) -> set[str]:
-    return {
-        str(row["snapshot_doc_id"])
-        for row in connection.execute("SELECT snapshot_doc_id FROM latest_policy_snapshots")
-    }
 
 
 
@@ -1932,36 +1872,7 @@ def _render_relationship_text(relationship: dict[str, Any]) -> str:
 
 
 
-def _document_list_entry(
-    document: dict[str, Any],
-    *,
-    latest_snapshots: dict[str, dict[str, Any]],
-    snapshot_working: dict[str, dict[str, Any]],
-) -> dict[str, Any]:
-    pairing: dict[str, Any] | None = None
-    working_snapshot = latest_snapshots.get(str(document["doc_id"]))
-    if working_snapshot is not None:
-        pairing = {
-            "relation": "working_version_of",
-            "paired_doc_id": working_snapshot.get("snapshot_doc_id"),
-            "paired_path": working_snapshot.get("snapshot_path"),
-            "paired_title": working_snapshot.get("snapshot_title"),
-            "snapshot_version": working_snapshot.get("snapshot_version"),
-            "snapshot_approval_date": working_snapshot.get("snapshot_approval_date"),
-            "latest_approved": bool(working_snapshot.get("latest_approved")),
-        }
-    else:
-        snapshot_pair = snapshot_working.get(str(document["doc_id"]))
-        if snapshot_pair is not None:
-            pairing = {
-                "relation": "approved_snapshot_of",
-                "paired_doc_id": snapshot_pair.get("working_doc_id"),
-                "paired_path": snapshot_pair.get("working_path"),
-                "paired_title": None,
-                "snapshot_version": snapshot_pair.get("snapshot_version"),
-                "snapshot_approval_date": snapshot_pair.get("snapshot_approval_date"),
-                "latest_approved": bool(snapshot_pair.get("latest_approved")),
-            }
+def _document_list_entry(document: dict[str, Any]) -> dict[str, Any]:
     return {
         "kind": "document",
         "id": document["doc_id"],
@@ -1971,7 +1882,6 @@ def _document_list_entry(
         "domain": document.get("domain"),
         "status": document.get("status"),
         "canonical": bool(document.get("canonical")),
-        "pairing": pairing,
     }
 
 
@@ -2030,20 +1940,9 @@ def _item_sort_key(entry: dict[str, Any]) -> tuple[Any, ...]:
 
 def _render_document_list_entry(document: dict[str, Any]) -> str:
     title = f" — {document['title']}" if document.get("title") else ""
-    pairing = document.get("pairing")
-    pairing_text = ""
-    if isinstance(pairing, dict) and pairing.get("paired_path"):
-        details: list[str] = [str(pairing["paired_path"])]
-        if pairing.get("snapshot_version"):
-            details.append(f"v{pairing['snapshot_version']}")
-        if pairing.get("snapshot_approval_date"):
-            details.append(str(pairing['snapshot_approval_date'])[:10])
-        if pairing.get("latest_approved"):
-            details.append("latest")
-        pairing_text = f" [{pairing['relation']} -> {'; '.join(details)}]"
     return (
         f"{document['path']} ({document['doc_type']}, {document['domain']}, {document['status']}, "
-        f"{'canonical' if document['canonical'] else 'non-canonical'}){title}{pairing_text}"
+        f"{'canonical' if document['canonical'] else 'non-canonical'}){title}"
     )
 
 
