@@ -472,7 +472,7 @@ Read-only references:
 
 ---
 
-## Task 8: Generalize `doctor`, `stale`, and `due`
+## Task 8: Generalize `doctor`, `stale`, and `due` - DONE
 
 ### Goal
 

@@ -10,19 +10,7 @@ from repoctl.query import connect_catalog, get_stale_status, load_stats, metadat
 from repoctl.stale import analyze_staleness, render_stale_index_report
 from repoctl.storage import report_path, write_text
 
-_ACTIVE_LIKE_STATUSES = {
-    "",
-    "active",
-    "approved",
-    "draft",
-    "in_progress",
-    "in progress",
-    "open",
-    "planned",
-    "pending",
-}
 _CLOSED_STATUSES = {
-    "archived",
     "cancelled",
     "canceled",
     "closed",
@@ -30,13 +18,6 @@ _CLOSED_STATUSES = {
     "completed",
     "done",
     "resolved",
-}
-_DUE_ELIGIBLE_KINDS = {
-    "corrective_action",
-    "exception",
-    "management_review",
-    "remediation",
-    "tracker_item",
 }
 
 
@@ -109,7 +90,7 @@ def run_doctor(
                 "orphan_docs": len(stale_payload["likely_orphans"]),
                 "orphan_docs_total": orphan_docs_total,
                 "stale_canonical_docs": len(stale_payload["stale_documents"]),
-                "old_working_docs": len(stale_payload["working_documents"]),
+                "old_draft_or_working_docs": len(stale_payload["working_documents"]),
                 "unresolved_item_ids": _extract_nested_int(stats, "relationships", "unresolved_item_ids"),
                 "alias_collisions": len(alias_collisions),
                 "duplicate_title_candidates": len(duplicate_titles),
@@ -142,7 +123,7 @@ def render_doctor_results(payload: dict[str, Any]) -> str:
         f"- Broken links: {counts['broken_links']}",
         f"- Unresolved item IDs: {counts['unresolved_item_ids']}",
         f"- Likely orphan docs: {counts['orphan_docs']} substantive / {counts['orphan_docs_total']} total",
-        f"- Old working docs: {counts['old_working_docs']}",
+        f"- Old draft/working docs: {counts['old_draft_or_working_docs']}",
         f"- Stale canonical docs: {counts['stale_canonical_docs']}",
         f"- Overdue items: {counts['overdue_items']}",
         f"- Alias collisions: {counts['alias_collisions']}",
@@ -221,7 +202,6 @@ def due_records(
             """
             SELECT item_id, item_kind, item_key, title, status, owner, parent_doc_id, parent_path, target_date, review_date
             FROM record_items
-            WHERE item_kind IN ('corrective_action', 'exception', 'management_review', 'policy_register_row', 'remediation', 'tracker_item')
             ORDER BY item_kind, item_key, item_id
             """
         ).fetchall()
@@ -401,7 +381,7 @@ def _doctor_is_healthy(payload: dict[str, Any]) -> bool:
             "ambiguous_classification",
             "orphan_docs",
             "stale_canonical_docs",
-            "old_working_docs",
+            "old_draft_or_working_docs",
             "unresolved_item_ids",
             "alias_collisions",
             "duplicate_title_candidates",
@@ -452,7 +432,6 @@ def _collect_duplicate_titles(connection) -> list[dict[str, Any]]:
         WHERE canonical = 1
           AND title IS NOT NULL
           AND trim(title) <> ''
-          AND doc_type NOT IN ('policy_snapshot', 'policy_working')
         GROUP BY lower(trim(title))
         HAVING COUNT(*) > 1
         ORDER BY lower(trim(title))
@@ -466,7 +445,6 @@ def _collect_duplicate_titles(connection) -> list[dict[str, Any]]:
             FROM documents
             WHERE lower(trim(title)) = ?
               AND canonical = 1
-              AND doc_type NOT IN ('policy_snapshot', 'policy_working')
             ORDER BY path
             """,
             (row["normalized_title"],),
@@ -518,48 +496,19 @@ def _collect_duplicate_item_keys(connection) -> list[dict[str, Any]]:
 
 
 def _item_due_details(item: dict[str, Any]) -> dict[str, str] | None:
-    item_kind = str(item.get("item_kind") or "")
-    if item_kind not in _DUE_ELIGIBLE_KINDS:
-        return None
-    target_date = _iso_date(item.get("target_date"))
     review_date = _iso_date(item.get("review_date"))
-    if item_kind == "policy_register_row":
-        if review_date is None:
-            return None
+    if review_date is not None:
         return {"due_basis": "review_date", "due_date": review_date}
-    if item_kind == "management_review":
-        if review_date is None:
-            return None
-        return {"due_basis": "review_date", "due_date": review_date}
-    if item_kind in {"remediation", "tracker_item", "corrective_action"}:
-        if target_date is None:
-            return None
+    target_date = _iso_date(item.get("target_date"))
+    if target_date is not None:
         return {"due_basis": "target_date", "due_date": target_date}
-    if item_kind == "exception":
-        if target_date and review_date:
-            if review_date <= target_date:
-                return {"due_basis": "review_date", "due_date": review_date}
-            return {"due_basis": "target_date", "due_date": target_date}
-        if review_date:
-            return {"due_basis": "review_date", "due_date": review_date}
-        if target_date:
-            return {"due_basis": "target_date", "due_date": target_date}
     return None
 
 
 
 def _is_due_eligible(item: dict[str, Any]) -> bool:
     status = _normalize_token(item.get("status")) or ""
-    item_kind = str(item.get("item_kind") or "")
-    if status in _CLOSED_STATUSES:
-        return False
-    if item_kind == "policy_register_row":
-        return status in _ACTIVE_LIKE_STATUSES
-    if item_kind == "management_review":
-        return True
-    if item_kind == "exception":
-        return status not in _CLOSED_STATUSES
-    return status in _ACTIVE_LIKE_STATUSES or status not in _CLOSED_STATUSES
+    return status not in _CLOSED_STATUSES
 
 
 

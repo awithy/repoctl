@@ -600,13 +600,13 @@ if typer is not None:
 
     @app.command("stale")
     def stale_command(
-        working_days: int = typer.Option(14, "--working-days", min=0, help="Flag working/ docs older than this many days."),
+        working_days: int = typer.Option(14, "--working-days", min=0, help="Flag draft/working-status docs older than this many days."),
         canonical_days: int = typer.Option(180, "--canonical-days", min=0, help="Flag canonical Markdown docs older than this many days."),
         orphan_min_words: int = typer.Option(75, "--orphan-min-words", min=0, help="Minimum words for likely orphan-doc reporting."),
         json_output: bool = typer.Option(False, "--json", help="Emit machine-readable JSON output."),
         strict: bool = typer.Option(False, "--strict", help="Return a non-zero exit code when findings exist or the index is stale."),
     ) -> None:
-        """Show stale index, old working docs, stale canonical docs, and likely orphan docs."""
+        """Show stale index, old draft/working docs, stale canonical docs, and likely orphan docs."""
         try:
             payload = analyze_staleness(
                 Path.cwd(),
@@ -653,8 +653,6 @@ if typer is not None:
             )
             _emit(payload, as_json=json_output, renderer=render_due_results)
             if strict and (payload["stale"]["is_stale"] or payload["overdue_count"] > 0):
-                raise typer.Exit(code=1)
-            if not payload["items"]:
                 raise typer.Exit(code=1)
         except Exception as exc:  # pragma: no cover - delegated to shared error handler
             _handle_query_exception_typer(exc)
@@ -955,7 +953,7 @@ else:
         index_doctor_parser.add_argument("--json", action="store_true", help="emit machine-readable JSON output")
         index_doctor_parser.add_argument("--strict", action="store_true", help="exit non-zero when findings exist")
 
-        stale_parser = subparsers.add_parser("stale", help="Show stale index, old working docs, stale canonical docs, and likely orphan docs.")
+        stale_parser = subparsers.add_parser("stale", help="Show stale index, old draft/working docs, stale canonical docs, and likely orphan docs.")
         stale_parser.add_argument("--working-days", dest="working_days", type=int, default=14)
         stale_parser.add_argument("--canonical-days", dest="canonical_days", type=int, default=180)
         stale_parser.add_argument("--orphan-min-words", dest="orphan_min_words", type=int, default=75)
@@ -1139,7 +1137,7 @@ else:
                 _emit(payload, as_json=args.json, renderer=render_due_results)
                 if args.strict and (payload["stale"]["is_stale"] or payload["overdue_count"] > 0):
                     raise SystemExit(1)
-                raise SystemExit(0 if payload["items"] else 1)
+                raise SystemExit(0)
             except Exception as exc:
                 raise SystemExit(_handle_query_exception(exc)) from exc
 

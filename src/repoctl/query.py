@@ -1906,12 +1906,11 @@ def _item_list_entry(item: dict[str, Any], *, due_date: str | None, backlink_cou
 
 
 def _item_due_date(item: dict[str, Any]) -> str | None:
-    candidates = [
-        str(value)[:10]
-        for value in (item.get("target_date"), item.get("review_date"))
-        if value
-    ]
-    return min(candidates) if candidates else None
+    if item.get("review_date"):
+        return str(item["review_date"])[:10]
+    if item.get("target_date"):
+        return str(item["target_date"])[:10]
+    return None
 
 
 

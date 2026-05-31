@@ -8,7 +8,7 @@ from typing import Any
 
 from repoctl.query import connect_catalog, get_stale_status, metadata_map
 
-DEFAULT_WORKING_DOC_DAYS = 14
+DEFAULT_DRAFT_OR_WORKING_DOC_DAYS = 14
 DEFAULT_CANONICAL_DOC_DAYS = 180
 DEFAULT_ORPHAN_MIN_WORDS = 75
 
@@ -20,7 +20,7 @@ class StaleError(RuntimeError):
 def analyze_staleness(
     repo_root: str | Path,
     *,
-    working_days: int = DEFAULT_WORKING_DOC_DAYS,
+    working_days: int = DEFAULT_DRAFT_OR_WORKING_DOC_DAYS,
     canonical_days: int = DEFAULT_CANONICAL_DOC_DAYS,
     orphan_min_words: int = DEFAULT_ORPHAN_MIN_WORDS,
 ) -> dict[str, Any]:
@@ -64,7 +64,7 @@ def render_stale_results(payload: dict[str, Any]) -> str:
         "Stale index and document review",
         f"- Indexed as of: {payload['as_of_date']}",
         f"- Index stale: {'yes' if stale['is_stale'] else 'no'}",
-        f"- Working-doc threshold: {thresholds['working_days']} days",
+        f"- Draft/working-doc threshold: {thresholds['working_days']} days",
         f"- Canonical-doc threshold: {thresholds['canonical_days']} days",
     ]
     if stale.get("latest_repo_path"):
@@ -83,7 +83,7 @@ def render_stale_results(payload: dict[str, Any]) -> str:
             "",
             f"- Overdue items: {overdue_count}",
             f"- Stale canonical docs: {len(stale_documents)}",
-            f"- Old working docs: {len(working_documents)}",
+            f"- Old draft/working docs: {len(working_documents)}",
             f"- Likely orphan docs: {len(likely_orphans)}",
         ]
     )
@@ -115,7 +115,7 @@ def render_stale_results(payload: dict[str, Any]) -> str:
 
     if working_documents:
         lines.append("")
-        lines.append("Working docs older than threshold")
+        lines.append("Draft/working docs older than threshold")
         for entry in working_documents[:20]:
             title = f" — {entry['title']}" if entry.get("title") else ""
             lines.append(f"- {entry['path']} ({entry['age_days']} days old){title}")
@@ -156,9 +156,9 @@ def render_stale_index_report(payload: dict[str, Any]) -> str:
         f"- Latest repo change: {stale['latest_repo_timestamp']}",
         f"- Latest repo path: `{stale['latest_repo_path'] or '(none)'}`",
         f"- Canonical stale-doc threshold: {thresholds['canonical_days']} days",
-        f"- Working-doc threshold: {thresholds['working_days']} days",
+        f"- Draft/working-doc threshold: {thresholds['working_days']} days",
         f"- Stale canonical docs: {len(stale_documents)}",
-        f"- Old working docs: {len(working_documents)}",
+        f"- Old draft/working docs: {len(working_documents)}",
         f"- Likely orphan docs: {len(likely_orphans)}",
         "",
     ]
@@ -183,7 +183,7 @@ def render_stale_index_report(payload: dict[str, Any]) -> str:
                 )
             lines.append("")
         if working_documents:
-            lines.append("## Working docs older than threshold")
+            lines.append("## Draft/working docs older than threshold")
             lines.append("")
             for entry in working_documents:
                 title = f" — {entry['title']}" if entry.get("title") else ""
@@ -244,8 +244,7 @@ def _collect_old_working_documents(connection, as_of_date: str, *, working_days:
         """
         SELECT doc_id, path, title, doc_type, domain, status, canonical, mtime, word_count
         FROM documents
-        WHERE path LIKE 'working/%'
-          AND status IN ('active', 'draft', 'unknown')
+        WHERE lower(trim(status)) IN ('draft', 'working')
         ORDER BY path
         """
     ).fetchall()
@@ -291,8 +290,6 @@ def _collect_likely_orphans(connection, *, orphan_min_words: int) -> list[dict[s
           AND COALESCE(d.word_count, 0) >= ?
           AND d.path NOT LIKE '%/README.md'
           AND d.path <> 'README.md'
-          AND d.domain NOT IN ('repo')
-          AND d.doc_type NOT IN ('raw_evidence', 'audit_material', 'report', 'template')
         ORDER BY d.canonical DESC, COALESCE(d.word_count, 0) DESC, d.path
         """,
         (orphan_min_words,),
