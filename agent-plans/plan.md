@@ -688,7 +688,7 @@ Read-only references:
 
 ---
 
-## Task 12: Write generic user documentation
+## Task 12: Write generic user documentation - DONE
 
 ### Goal
 
