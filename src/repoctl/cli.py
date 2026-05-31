@@ -189,7 +189,6 @@ def _run_index_build() -> tuple[dict[str, Path], dict[str, object]]:
     orphan_docs_report_path = report_path(repo_root, "orphan-docs.md")
     stale_index_report_path = report_path(repo_root, "stale-index.md")
     unresolved_item_ids_report_path = report_path(repo_root, "unresolved-item-ids.md")
-    policy_mismatch_report_path = report_path(repo_root, "policy-register-mismatches.md")
 
     write_jsonl(files_path, scan_result.records)
     write_jsonl(documents_path, chunk_result.documents)
@@ -201,13 +200,6 @@ def _run_index_build() -> tuple[dict[str, Path], dict[str, object]]:
     write_text(ambiguity_report_path, render_ambiguity_report(classification_result))
     write_text(broken_links_report_path, render_broken_links_report(linker_result))
     write_text(unresolved_item_ids_report_path, render_unresolved_item_ids_report(linker_result))
-    write_text(
-        policy_mismatch_report_path,
-        extraction_result.reports.get(
-            "policy-register-mismatches.md",
-            "# Policy register mismatch report\n\nNo policy diagnostics generated.\n",
-        ),
-    )
     catalog_result = build_catalog(repo_root, aliases=config.aliases)
     stats_payload = {
         "files": scan_result.stats,
@@ -236,7 +228,6 @@ def _run_index_build() -> tuple[dict[str, Path], dict[str, object]]:
             "orphan_docs": 0,
             "stale_index": 0,
             "unresolved_item_ids": linker_result.stats["unresolved_item_ids"],
-            "policy_register_mismatches": extraction_result.stats["policy_mismatches"],
         },
     }
     write_json(stats_path, stats_payload)
@@ -269,7 +260,6 @@ def _run_index_build() -> tuple[dict[str, Path], dict[str, object]]:
         "orphan_docs_report_path": orphan_docs_report_path,
         "stale_index_report_path": stale_index_report_path,
         "unresolved_item_ids_report_path": unresolved_item_ids_report_path,
-        "policy_mismatch_report_path": policy_mismatch_report_path,
         "scan_result": scan_result,
         "classification_result": classification_result,
         "markdown_result": markdown_result,
@@ -338,7 +328,6 @@ def _build_summary(created: dict[str, Path], result: dict[str, object]) -> dict[
             "orphan_docs_report": result["orphan_docs_report_path"].as_posix(),
             "stale_index_report": result["stale_index_report_path"].as_posix(),
             "unresolved_item_ids_report": result["unresolved_item_ids_report_path"].as_posix(),
-            "policy_register_mismatch_report": result["policy_mismatch_report_path"].as_posix(),
         },
     }
 
@@ -378,7 +367,7 @@ def _render_build_summary(payload: dict[str, Any]) -> str:
         (
             "Extracted record items: "
             f"{payload['items']['total_items']} total, "
-            f"{payload['items']['total_relationships']} item-derived/policy relationships"
+            f"{payload['items']['total_relationships']} item-derived relationships"
         ),
         f"Wrote record-item inventory: {payload['outputs']['record_items']}",
         (
@@ -416,7 +405,6 @@ def _render_build_summary(payload: dict[str, Any]) -> str:
         f"Wrote orphan-docs report: {payload['outputs']['orphan_docs_report']}",
         f"Wrote stale-index report: {payload['outputs']['stale_index_report']}",
         f"Wrote unresolved-item report: {payload['outputs']['unresolved_item_ids_report']}",
-        f"Wrote policy mismatch report: {payload['outputs']['policy_register_mismatch_report']}",
         f"Wrote stats: {payload['outputs']['stats']}",
     ]
     return "\n".join(lines)

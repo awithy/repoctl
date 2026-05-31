@@ -35,7 +35,6 @@ _DUE_ELIGIBLE_KINDS = {
     "corrective_action",
     "exception",
     "management_review",
-    "policy_register_row",
     "remediation",
     "tracker_item",
 }
@@ -76,7 +75,6 @@ def run_doctor(
             "orphan_docs": report_path(root, "orphan-docs.md"),
             "stale_index": report_path(root, "stale-index.md"),
             "unresolved_item_ids": report_path(root, "unresolved-item-ids.md"),
-            "policy_register_mismatches": report_path(root, "policy-register-mismatches.md"),
         }
 
         if write_reports:
@@ -100,14 +98,6 @@ def run_doctor(
                 count=_extract_nested_int(stats, "relationships", "unresolved_item_ids"),
                 empty_message="No unresolved internal semantic IDs detected.",
             )
-            _write_or_preserve_count_report(
-                reports["policy_register_mismatches"],
-                heading="Policy register mismatch report",
-                generated_by="repoctl index doctor",
-                summary_key="Mismatches",
-                count=_extract_nested_int(stats, "items", "policy_mismatches"),
-                empty_message="No policy register mismatches detected.",
-            )
 
         payload = {
             "as_of_date": metadata.get("as_of_date"),
@@ -121,7 +111,6 @@ def run_doctor(
                 "stale_canonical_docs": len(stale_payload["stale_documents"]),
                 "old_working_docs": len(stale_payload["working_documents"]),
                 "unresolved_item_ids": _extract_nested_int(stats, "relationships", "unresolved_item_ids"),
-                "policy_register_mismatches": _extract_nested_int(stats, "items", "policy_mismatches"),
                 "alias_collisions": len(alias_collisions),
                 "duplicate_title_candidates": len(duplicate_titles),
                 "duplicate_item_keys": len(duplicate_item_keys),
@@ -152,7 +141,6 @@ def render_doctor_results(payload: dict[str, Any]) -> str:
         f"- Stale index: {'yes' if stale['is_stale'] else 'no'}",
         f"- Broken links: {counts['broken_links']}",
         f"- Unresolved item IDs: {counts['unresolved_item_ids']}",
-        f"- Policy mismatches: {counts['policy_register_mismatches']}",
         f"- Likely orphan docs: {counts['orphan_docs']} substantive / {counts['orphan_docs_total']} total",
         f"- Old working docs: {counts['old_working_docs']}",
         f"- Stale canonical docs: {counts['stale_canonical_docs']}",
@@ -415,7 +403,6 @@ def _doctor_is_healthy(payload: dict[str, Any]) -> bool:
             "stale_canonical_docs",
             "old_working_docs",
             "unresolved_item_ids",
-            "policy_register_mismatches",
             "alias_collisions",
             "duplicate_title_candidates",
             "duplicate_item_keys",

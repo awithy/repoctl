@@ -362,7 +362,7 @@ Read-only references:
 
 ---
 
-## Task 6: Strip policy/control/risk-specific extractor logic
+## Task 6: Strip policy/control/risk-specific extractor logic - DONE
 
 ### Goal
 
