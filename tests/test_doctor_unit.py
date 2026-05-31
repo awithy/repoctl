@@ -13,6 +13,8 @@ from repoctl.cli import _run_index_build, _run_init, app
 from repoctl.doctor import due_records, run_doctor
 from repoctl.stale import analyze_staleness
 
+from tests.helpers import run_cli
+
 
 @contextmanager
 def _cwd(path: Path) -> Iterator[None]:
@@ -87,3 +89,17 @@ def test_due_command_returns_success_when_no_items_are_due(tmp_path: Path) -> No
 
     assert result.exit_code == 0
     assert "No due items in scope." in result.output
+
+
+def test_doctor_reports_broken_links_from_generic_markdown(tmp_path: Path) -> None:
+    init_result = run_cli(tmp_path, ["init"])
+    assert init_result.exit_code == 0, init_result.output
+    (tmp_path / "README.md").write_text("# Hello\n\nSee [missing](missing.md).\n", encoding="utf-8")
+
+    build_result = run_cli(tmp_path, ["index", "build"])
+    assert build_result.exit_code == 0, build_result.output
+
+    doctor_result = run_cli(tmp_path, ["index", "doctor", "--json"])
+    assert doctor_result.exit_code == 0, doctor_result.output
+    assert '"broken_links": 1' in doctor_result.output
+    assert (tmp_path / "index" / "reports" / "broken-links.md").read_text(encoding="utf-8").count("missing.md") >= 1

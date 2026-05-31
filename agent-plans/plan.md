@@ -630,7 +630,7 @@ Read-only references:
 
 ---
 
-## Task 11: Rewrite tests around generic fixture repositories
+## Task 11: Rewrite tests around generic fixture repositories - DONE
 
 ### Goal
 
