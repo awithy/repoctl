@@ -45,7 +45,7 @@ def test_classification_fallback_is_domain_neutral_without_matching_rules() -> N
     config = RepoConfig(version=1)
     files = (
         FileRecord(
-            path="controls/example.md",
+            path="notes/example.md",
             extension=".md",
             size_bytes=10,
             mtime="2026-05-29T00:00:00Z",
@@ -55,7 +55,7 @@ def test_classification_fallback_is_domain_neutral_without_matching_rules() -> N
             sha256="abc",
         ),
         FileRecord(
-            path="risks/data.pdf",
+            path="assets/data.pdf",
             extension=".pdf",
             size_bytes=10,
             mtime="2026-05-29T00:00:00Z",
@@ -69,10 +69,10 @@ def test_classification_fallback_is_domain_neutral_without_matching_rules() -> N
     result = classify_documents(files, config)
 
     by_path = {record.path: record for record in result.records}
-    assert by_path["controls/example.md"].doc_type == "markdown_document"
-    assert by_path["controls/example.md"].domain == "repo"
-    assert by_path["risks/data.pdf"].doc_type == "pdf_document"
-    assert by_path["risks/data.pdf"].domain == "repo"
+    assert by_path["notes/example.md"].doc_type == "markdown_document"
+    assert by_path["notes/example.md"].domain == "repo"
+    assert by_path["assets/data.pdf"].doc_type == "pdf_document"
+    assert by_path["assets/data.pdf"].domain == "repo"
 
 
 def test_classification_rules_accept_arbitrary_doc_type_and_domain() -> None:

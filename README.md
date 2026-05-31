@@ -252,4 +252,4 @@ The project template `.gitignore` excludes generated index output. If you initia
 
 ## Migration notes
 
-For details on how this standalone boilerplate was extracted from the original infosec implementation, see [docs/migration-from-infosec-repoctl.md](docs/migration-from-infosec-repoctl.md).
+For details on how this standalone boilerplate was extracted from its source implementation, see the migration notes under `docs/`.

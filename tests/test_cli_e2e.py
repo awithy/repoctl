@@ -63,7 +63,7 @@ def test_init_build_and_query_commands_work_in_generic_repo(tmp_path: Path) -> N
     assert stats_result.exit_code == 0, stats_result.output
     stats_payload = json.loads(stats_result.output)
     assert stats_payload["stats"]["catalog"]["tables"]["documents"] >= 3
-    assert "policy" not in json.dumps(stats_payload).lower()
+    assert "latest_snapshots" not in json.dumps(stats_payload).lower()
 
     doctor_result = run_cli(tmp_path, ["index", "doctor", "--json"])
     assert doctor_result.exit_code == 0, doctor_result.output
