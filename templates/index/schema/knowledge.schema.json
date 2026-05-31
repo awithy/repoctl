@@ -8,7 +8,7 @@
   "properties": {
     "knowledge_id": {"type": "string", "minLength": 1},
     "from_id": {"type": "string", "minLength": 1},
-    "relation": {"type": "string", "minLength": 1},
+    "relation": {"type": "string", "minLength": 1, "description": "Generic relation name such as related_to, same_topic, has_summary, has_alias, or has_note."},
     "to_id": {"type": ["string", "null"]},
     "payload": {"type": ["object", "null"]},
     "source_type": {"type": "string", "enum": ["curated", "ai_suggested", "rejected"]},

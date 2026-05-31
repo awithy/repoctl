@@ -574,7 +574,7 @@ Read-only references:
 
 ---
 
-## Task 10: Generalize AI/knowledge enrichment
+## Task 10: Generalize AI/knowledge enrichment - DONE
 
 ### Goal
 

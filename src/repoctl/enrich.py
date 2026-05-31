@@ -62,9 +62,9 @@ _STOPWORDS = frozenset(
 )
 _TOKEN_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{2,}")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[.!?])\s+")
-_POLICY_HINT_RE = re.compile(r"\bpolicy\b", re.IGNORECASE)
 _PROCEDURE_HINT_RE = re.compile(r"\b(procedure|process|runbook|playbook|workflow)\b", re.IGNORECASE)
 _SUMMARY_RELATION = "has_summary"
+_TOPIC_RELATION = "same_topic"
 _DEFAULT_CREATED_BY = "repoctl-enrich"
 
 
@@ -487,9 +487,6 @@ def _build_document_relationship_suggestions(
     candidates: Iterable[DocumentContext],
 ) -> list[SuggestionDraft]:
     source_record = source.record
-    if _looks_like_policy(source_record):
-        return []
-
     suggestions: list[SuggestionDraft] = []
     for candidate in candidates:
         target_record = candidate.record
@@ -500,10 +497,8 @@ def _build_document_relationship_suggestions(
             continue
         shared_neighbors = sorted(source.neighbor_ids & candidate.neighbor_ids)
         confidence = _relationship_confidence(source, candidate, shared_terms, shared_neighbors)
-        if _looks_like_policy(target_record) and len(shared_terms) >= 2:
-            relation = "supports_policy"
-        elif len(shared_terms) >= 4 or shared_neighbors:
-            relation = "related_topic"
+        if len(shared_terms) >= 4 or shared_neighbors:
+            relation = _TOPIC_RELATION
         else:
             continue
         payload = {
@@ -578,8 +573,6 @@ def _relationship_confidence(
 ) -> float:
     confidence = 0.38
     confidence += min(len(shared_terms), 5) * 0.08
-    if _looks_like_policy(target.record):
-        confidence += 0.12
     if _looks_like_procedure(source.record):
         confidence += 0.06
     if shared_neighbors:
@@ -595,31 +588,12 @@ def _relationship_rationale(
     shared_neighbors: list[str],
     relation: str,
 ) -> str:
-    if relation == "supports_policy":
-        return (
-            f"The source document shares the terms {', '.join(shared_terms[:5])} with the candidate policy "
-            f"{target_record.get('path') or target_record.get('doc_id')}"
-            + (
-                f" and both also connect to {len(shared_neighbors)} deterministic related records."
-                if shared_neighbors
-                else "."
-            )
-        )
     return (
         f"The documents share the terms {', '.join(shared_terms[:5])}"
         + (
             f" and {len(shared_neighbors)} deterministic related records." if shared_neighbors else "."
         )
     )
-
-
-
-def _looks_like_policy(record: dict[str, Any]) -> bool:
-    text = " ".join(
-        str(record.get(field) or "")
-        for field in ("path", "title", "doc_type")
-    )
-    return bool(_POLICY_HINT_RE.search(text))
 
 
 
