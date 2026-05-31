@@ -315,7 +315,7 @@ Read-only references:
 
 ---
 
-## Task 5: Generalize models and enums
+## Task 5: Generalize models and enums - DONE
 
 ### Goal
 

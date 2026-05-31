@@ -9,6 +9,7 @@ import re
 from typing import Any, Iterable, Mapping, Sequence
 
 from repoctl.models import RecordItem, RelationshipRecord
+from repoctl.util import normalize_item_kind
 
 _SEMANTIC_ID_SCAN_RE = re.compile(r"\b([A-Z][A-Z0-9_]*-\d{1,4}[A-Z]?)\b")
 _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
@@ -49,8 +50,9 @@ class ParentProvenance:
 
 def build_item_id(item_kind: str, item_key: str) -> str:
     """Build a deterministic item ID from item kind and key."""
+    normalized_kind = normalize_item_kind(item_kind)
     normalized_key = normalize_item_key(item_key)
-    return f"item:{item_kind}:{normalized_key}"
+    return f"item:{normalized_kind}:{normalized_key}"
 
 
 def normalize_item_key(value: str | None) -> str:
@@ -149,10 +151,11 @@ def build_record_item(
     fields_json: Mapping[str, Any] | None = None,
 ) -> RecordItem:
     """Create a validated RecordItem with deterministic normalization applied."""
+    normalized_kind = normalize_item_kind(item_kind)
     normalized_key = normalize_item_key(item_key)
     return RecordItem(
-        item_id=build_item_id(item_kind, normalized_key),
-        item_kind=item_kind,
+        item_id=build_item_id(normalized_kind, normalized_key),
+        item_kind=normalized_kind,
         item_key=normalized_key,
         title=_clean_inline_value(title) if title is not None else None,
         parent_doc_id=provenance.parent_doc_id,

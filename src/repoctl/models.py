@@ -9,7 +9,7 @@ from repoctl.util import (
     DOC_STATUSES,
     ENTITY_KINDS,
     INDEX_MODES,
-    ITEM_KINDS,
+    normalize_item_kind,
     KNOWLEDGE_SOURCE_TYPES,
     KNOWLEDGE_STATUSES,
     LINK_TYPES,
@@ -264,6 +264,7 @@ class RecordItem(RecordMixin):
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "item_id", self.item_id.strip())
+        object.__setattr__(self, "item_kind", normalize_item_kind(self.item_kind))
         object.__setattr__(self, "parent_doc_id", self.parent_doc_id.strip())
         object.__setattr__(self, "parent_path", normalize_repo_path(self.parent_path))
         object.__setattr__(self, "fields_json", dict(self.fields_json or {}))
@@ -282,8 +283,6 @@ class RecordItem(RecordMixin):
             object.__setattr__(self, "target_date", normalize_timestamp(self.target_date))
         if self.review_date is not None:
             object.__setattr__(self, "review_date", normalize_timestamp(self.review_date))
-        if self.item_kind not in ITEM_KINDS:
-            raise RecordValidationError(f"invalid item_kind for RecordItem: {self.item_kind!r}")
         expected_prefix = f"item:{self.item_kind}:{self.item_key}"
         if self.item_id != expected_prefix:
             raise RecordValidationError(f"item_id must match kind/key: {self.item_id!r} != {expected_prefix!r}")
@@ -403,11 +402,9 @@ class ExtractorBinding(RecordMixin):
         object.__setattr__(self, "path", normalize_repo_path(self.path))
         object.__setattr__(self, "extractor", str(self.extractor).strip())
         if self.item_kind is not None:
-            object.__setattr__(self, "item_kind", str(self.item_kind).strip())
+            object.__setattr__(self, "item_kind", normalize_item_kind(self.item_kind))
         if not self.extractor:
             raise RecordValidationError("extractor must not be empty")
-        if self.item_kind is not None and self.item_kind not in ITEM_KINDS:
-            raise RecordValidationError(f"invalid item_kind for ExtractorBinding: {self.item_kind!r}")
 
 
 @dataclass(frozen=True, slots=True)

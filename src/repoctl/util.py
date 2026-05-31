@@ -16,20 +16,7 @@ SOURCE_KINDS = frozenset({"markdown", "pdf", "docx", "image", "other"})
 LINK_TYPES = frozenset({"markdown_link", "repo_path_mention", "external_ref", "filename_mention"})
 ENTITY_KINDS = frozenset({"document", "item"})
 RELATION_SOURCE_TYPES = frozenset({"extracted", "rule", "curated", "ai_suggested"})
-ITEM_KINDS = frozenset(
-    {
-        "control",
-        "risk",
-        "concern",
-        "remediation",
-        "tracker_item",
-        "initiative",
-        "exception",
-        "corrective_action",
-        "management_review",
-        "policy_register_row",
-    }
-)
+_ITEM_KIND_RE = re.compile(r"^[a-z][a-z0-9_.-]*$")
 KNOWLEDGE_SOURCE_TYPES = frozenset({"curated", "ai_suggested", "rejected"})
 KNOWLEDGE_STATUSES = frozenset({"suggested", "accepted", "rejected"})
 
@@ -139,7 +126,7 @@ def normalize_anchor(text: str | None) -> str | None:
 
 
 def normalize_semantic_id(value: str | None) -> str | None:
-    """Normalize semantic IDs such as R-011 or GOV-03."""
+    """Normalize generic semantic IDs such as TASK-001 or DEC-002."""
     if value is None:
         return None
     text = str(value).strip().upper().replace("–", "-").replace("—", "-")
@@ -148,6 +135,21 @@ def normalize_semantic_id(value: str | None) -> str | None:
         return None
     if not _SEMANTIC_ID_RE.fullmatch(text):
         raise ValueError(f"invalid semantic ID format: {value!r}")
+    return text
+
+
+def normalize_item_kind(value: str | None) -> str:
+    """Normalize and validate a generic extracted item kind token."""
+    if value is None:
+        raise ValueError("item kind must not be null")
+    text = str(value).strip().lower()
+    if not text:
+        raise ValueError("item kind must not be empty")
+    if not _ITEM_KIND_RE.fullmatch(text):
+        raise ValueError(
+            "item kind must start with a letter and contain only lowercase letters, "
+            "digits, dots, underscores, or hyphens"
+        )
     return text
 
 
