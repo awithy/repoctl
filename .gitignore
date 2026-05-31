@@ -21,3 +21,5 @@ dist/
 # Generated repoctl outputs
 index/generated/
 index/reports/
+
+.pi-orchestrator
