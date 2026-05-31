@@ -53,47 +53,19 @@ _KNOWN_FILE_EXTENSIONS = {
     ".html",
     ".sqlite",
 }
-_REPO_TOP_LEVEL_PREFIXES = {
-    "adrian-notes.md",
-    "archive",
-    "audits",
-    "controls",
+_COMMON_REPO_TOP_LEVEL_PREFIXES = {
+    "app",
+    "bin",
+    "config",
     "docs",
-    "evidence",
+    "examples",
     "index",
-    "plans",
-    "procedures",
-    "program",
-    "README.md",
-    "references",
-    "reports",
-    "risks",
-    "tasks",
+    "lib",
+    "scripts",
+    "src",
     "templates",
+    "tests",
     "tools",
-    "vendors",
-    "working",
-}
-_INTERNAL_ID_PREFIXES = {
-    "BCDR",
-    "CA",
-    "CG",
-    "DPP",
-    "ENG",
-    "EPS",
-    "EX",
-    "GOV",
-    "I",
-    "IAM",
-    "ID",
-    "IR",
-    "IRT",
-    "LOG",
-    "PT",
-    "R",
-    "TPM",
-    "TRN",
-    "VM",
 }
 
 
@@ -366,8 +338,6 @@ def _extract_links(
     line_to_anchor: list[str | None],
 ) -> list[LinkRecord]:
     links: list[LinkRecord] = []
-    external_ref_keys: set[tuple[str | None, str, str]] = set()
-
     for line_number, line in enumerate(lines, start=1):
         if code_flags[line_number]:
             continue
@@ -468,24 +438,6 @@ def _extract_links(
                 )
             )
 
-        for external_id in _scan_external_ticket_refs(line):
-            key = (from_anchor, external_id, "external_ref")
-            if key in external_ref_keys:
-                continue
-            external_ref_keys.add(key)
-            links.append(
-                LinkRecord(
-                    from_doc_id=document.doc_id,
-                    from_anchor=from_anchor,
-                    link_type="external_ref",
-                    link_text=external_id,
-                    raw_target=external_id,
-                    to_doc_id=None,
-                    to_path=None,
-                    to_anchor=None,
-                    resolved=False,
-                )
-            )
     return links
 
 
@@ -559,7 +511,7 @@ def _extract_semantic_mentions(
                     semantic_id=semantic_id,
                     line_number=line_number,
                     from_anchor=line_to_anchor[line_number],
-                    is_external=_semantic_id_prefix(semantic_id) not in _INTERNAL_ID_PREFIXES,
+                    is_external=False,
                 )
             )
     return mentions
@@ -727,7 +679,9 @@ def _looks_like_repo_rootish_reference(value: str) -> bool:
     if not candidate or candidate.startswith(("./", "../", "~/", "/")):
         return False
     first_component = candidate.split("/", 1)[0]
-    if first_component in _REPO_TOP_LEVEL_PREFIXES:
+    if first_component in _COMMON_REPO_TOP_LEVEL_PREFIXES:
+        return True
+    if candidate.endswith("/"):
         return True
     last_component = candidate.rsplit("/", 1)[-1].lower()
     return any(last_component.endswith(extension) for extension in _KNOWN_FILE_EXTENSIONS)
@@ -739,23 +693,8 @@ def _is_repo_root_relative_path(value: str) -> bool:
         return False
     if any(marker in candidate for marker in ("*", "?", "[", "]")):
         return False
-    first_component = candidate.split("/", 1)[0]
-    return first_component in _REPO_TOP_LEVEL_PREFIXES
+    return _looks_like_repo_rootish_reference(candidate)
 
 
 def _mask_span(text: str, start: int, end: int) -> str:
     return text[:start] + (" " * (end - start)) + text[end:]
-
-
-def _semantic_id_prefix(value: str) -> str:
-    return value.split("-", 1)[0]
-
-
-def _scan_external_ticket_refs(line: str) -> list[str]:
-    refs: list[str] = []
-    for match in _SEMANTIC_ID_SCAN_RE.finditer(line):
-        semantic_id = match.group(1)
-        if _semantic_id_prefix(semantic_id) in _INTERNAL_ID_PREFIXES:
-            continue
-        refs.append(semantic_id)
-    return refs

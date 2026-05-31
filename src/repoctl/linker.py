@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from dataclasses import dataclass
+from functools import lru_cache
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
@@ -11,22 +12,11 @@ import re
 from typing import Any, Iterable, Sequence
 
 from repoctl.markdown import SemanticIdMention
-from repoctl.models import DocumentRecord, FileRecord, HeadingRecord, LinkRecord, RelationshipRecord
-from repoctl.util import normalize_anchor, normalize_repo_path
+from repoctl.models import DocumentRecord, FileRecord, HeadingRecord, LinkRecord, RecordItem, RelationshipRecord
+from repoctl.util import is_semantic_id, normalize_anchor, normalize_item_key, normalize_repo_path
 
 _URL_PREFIXES = ("http://", "https://", "mailto:")
-_CONTROL_ID_PREFIXES = frozenset({"BCDR", "DPP", "ENG", "EPS", "GOV", "IAM", "ID", "IR", "LOG", "TPM", "TRN", "VM"})
-
-_REPO_ITEM_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
-    (re.compile(r"^(?:" + "|".join(sorted(_CONTROL_ID_PREFIXES)) + r")-\d{2}$"), "control"),
-    (re.compile(r"^R-\d{3}$"), "risk"),
-    (re.compile(r"^CG-\d{3}$"), "concern"),
-    (re.compile(r"^IRT-\d{3}$"), "remediation"),
-    (re.compile(r"^PT-\d{3}[A-Z]?$"), "tracker_item"),
-    (re.compile(r"^I-\d{3}$"), "initiative"),
-    (re.compile(r"^EX-\d{3}$"), "exception"),
-    (re.compile(r"^CA-\d{3}$"), "corrective_action"),
-)
+_FENCE_RE = re.compile(r"^\s*(?P<fence>`{3,}|~{3,})")
 
 
 class LinkerError(ValueError):
@@ -98,13 +88,16 @@ def resolve_links_and_relationships(
     headings: Sequence[HeadingRecord],
     links: Sequence[LinkRecord],
     semantic_id_mentions: Sequence[SemanticIdMention],
+    record_items: Sequence[RecordItem] = (),
 ) -> LinkerResult:
     """Resolve internal references and derive deterministic relationship records."""
     root = Path(repo_root).resolve()
     document_by_id = {document.doc_id: document for document in documents}
     document_by_path = {document.path: document for document in documents}
     heading_anchors_by_doc_id = _build_heading_anchor_index(headings)
+    heading_ranges_by_doc_id = _build_heading_range_index(headings)
     filename_index = _build_filename_index(file_records)
+    item_targets_by_key = _build_item_target_index(record_items)
 
     resolved_links: list[LinkRecord] = []
     broken_references: list[BrokenReference] = []
@@ -146,45 +139,53 @@ def resolve_links_and_relationships(
         )
 
     unresolved_item_ids: list[UnresolvedItemId] = []
-    for mention in sorted(
-        semantic_id_mentions,
-        key=lambda entry: (entry.doc_id, entry.line_number, entry.semantic_id),
+    seen_item_mentions: set[tuple[str, str, int]] = set()
+    for mention in _iter_item_mentions(
+        root=root,
+        documents=documents,
+        semantic_id_mentions=semantic_id_mentions,
+        record_items=record_items,
+        heading_ranges_by_doc_id=heading_ranges_by_doc_id,
     ):
-        if mention.is_external:
-            continue
-        item_kind = semantic_id_to_item_kind(mention.semantic_id)
-        if item_kind is None:
-            if not is_repo_item_semantic_id(mention.semantic_id):
+        targets = item_targets_by_key.get(mention.semantic_id, ())
+        if len(targets) == 1:
+            item_id = targets[0].item_id
+            seen_key = (mention.doc_id, item_id, mention.line_number)
+            if seen_key in seen_item_mentions:
                 continue
-            unresolved_item_ids.append(
-                UnresolvedItemId(
-                    from_doc_id=mention.doc_id,
-                    from_path=mention.path,
-                    from_anchor=mention.from_anchor,
-                    semantic_id=mention.semantic_id,
-                    line_number=mention.line_number,
-                    reason="semantic ID matches repo-native item shape but is not mapped to a deterministic item kind",
+            seen_item_mentions.add(seen_key)
+            relationship_seeds.append(
+                _RelationshipSeed(
+                    from_id=mention.doc_id,
+                    from_kind="document",
+                    relation="mentions_item",
+                    to_id=item_id,
+                    to_kind="item",
+                    to_path=None,
+                    source_type="extracted",
+                    evidence_json={
+                        "kind": "item_key_mention",
+                        "from_path": mention.path,
+                        "from_anchor": mention.from_anchor,
+                        "item_key": mention.semantic_id,
+                        "line_numbers": [mention.line_number],
+                        "mention_count": 1,
+                    },
+                    confidence=1.0,
                 )
             )
             continue
-        relationship_seeds.append(
-            _RelationshipSeed(
-                from_id=mention.doc_id,
-                from_kind="document",
-                relation="mentions_item",
-                to_id=f"item:{item_kind}:{mention.semantic_id}",
-                to_kind="item",
-                to_path=None,
-                source_type="extracted",
-                evidence_json={
-                    "kind": "semantic_id_mention",
-                    "from_path": mention.path,
-                    "from_anchor": mention.from_anchor,
-                    "semantic_id": mention.semantic_id,
-                    "line_numbers": [mention.line_number],
-                    "mention_count": 1,
-                },
-                confidence=1.0,
+        reason = "item key did not match any extracted item"
+        if len(targets) > 1:
+            reason = "item key is ambiguous across multiple extracted item kinds"
+        unresolved_item_ids.append(
+            UnresolvedItemId(
+                from_doc_id=mention.doc_id,
+                from_path=mention.path,
+                from_anchor=mention.from_anchor,
+                semantic_id=mention.semantic_id,
+                line_number=mention.line_number,
+                reason=reason,
             )
         )
 
@@ -256,18 +257,18 @@ def render_broken_links_report(result: LinkerResult) -> str:
 
 
 def render_unresolved_item_ids_report(result: LinkerResult) -> str:
-    """Render a stable report for semantic IDs that could not be promoted to item targets."""
+    """Render a stable report for item-like mentions that could not be promoted to item targets."""
     lines = [
-        "# Unresolved internal semantic ID report",
+        "# Unresolved item mention report",
         "",
         "Generated by `repoctl index build`.",
         "",
-        f"- Unresolved internal semantic IDs: {len(result.unresolved_item_ids)}",
+        f"- Unresolved item-like mentions: {len(result.unresolved_item_ids)}",
         f"- Document-to-item relationships: {result.stats['document_to_item_relationships']}",
         "",
     ]
     if not result.unresolved_item_ids:
-        lines.append("No unresolved internal semantic IDs detected.")
+        lines.append("No unresolved item-like mentions detected.")
         lines.append("")
         return "\n".join(lines)
 
@@ -281,25 +282,11 @@ def render_unresolved_item_ids_report(result: LinkerResult) -> str:
             current_path = entry.from_path
         if entry.from_anchor is not None:
             lines.append(f"- Anchor: `#{entry.from_anchor}`")
-        lines.append(f"- Semantic ID: `{entry.semantic_id}`")
+        lines.append(f"- Item key: `{entry.semantic_id}`")
         lines.append(f"- Line: {entry.line_number}")
         lines.append(f"- Reason: {entry.reason}")
     lines.append("")
     return "\n".join(lines)
-
-
-def semantic_id_to_item_kind(semantic_id: str) -> str | None:
-    """Map a repo-native semantic ID to an item kind when the shape is known."""
-    normalized = semantic_id.strip().upper()
-    for pattern, item_kind in _REPO_ITEM_PATTERNS:
-        if pattern.fullmatch(normalized):
-            return item_kind
-    return None
-
-
-def is_repo_item_semantic_id(semantic_id: str) -> bool:
-    """Return True when a semantic ID matches a repo-native item identifier pattern."""
-    return semantic_id_to_item_kind(semantic_id) is not None
 
 
 def _resolve_link(
@@ -633,9 +620,9 @@ def _merge_evidence(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
             "to_anchors": to_anchors,
             "mention_count": sum(int(entry.get("mention_count", 1)) for entry in evidence_list),
         }
-    if kind == "semantic_id_mention":
+    if kind in {"semantic_id_mention", "item_key_mention"}:
         from_path = evidence_list[0].get("from_path")
-        semantic_id = evidence_list[0].get("semantic_id")
+        item_key = evidence_list[0].get("item_key") or evidence_list[0].get("semantic_id")
         from_anchors = sorted(
             {entry.get("from_anchor") for entry in evidence_list if entry.get("from_anchor") is not None}
         )
@@ -645,9 +632,9 @@ def _merge_evidence(entries: Iterable[dict[str, Any]]) -> dict[str, Any]:
                 if line_number not in line_numbers:
                     line_numbers.append(int(line_number))
         return {
-            "kind": "semantic_id_mention",
+            "kind": "item_key_mention",
             "from_path": from_path,
-            "semantic_id": semantic_id,
+            "item_key": item_key,
             "from_anchors": from_anchors,
             "line_numbers": sorted(line_numbers),
             "mention_count": sum(int(entry.get("mention_count", 1)) for entry in evidence_list),
@@ -688,6 +675,141 @@ def _build_heading_anchor_index(headings: Sequence[HeadingRecord]) -> dict[str, 
     for heading in headings:
         grouped[heading.doc_id].add(heading.anchor)
     return {doc_id: frozenset(sorted(anchors)) for doc_id, anchors in grouped.items()}
+
+
+def _build_heading_range_index(headings: Sequence[HeadingRecord]) -> dict[str, tuple[HeadingRecord, ...]]:
+    grouped: dict[str, list[HeadingRecord]] = defaultdict(list)
+    for heading in sorted(headings, key=lambda entry: (entry.doc_id, entry.line_start, entry.ordinal)):
+        grouped[heading.doc_id].append(heading)
+    return {doc_id: tuple(values) for doc_id, values in grouped.items()}
+
+
+def _build_item_target_index(record_items: Sequence[RecordItem]) -> dict[str, tuple[RecordItem, ...]]:
+    grouped: dict[str, list[RecordItem]] = defaultdict(list)
+    for item in sorted(record_items, key=lambda entry: (entry.item_key, entry.item_kind, entry.item_id)):
+        grouped[item.item_key].append(item)
+    return {item_key: tuple(items) for item_key, items in grouped.items()}
+
+
+def _iter_item_mentions(
+    *,
+    root: Path,
+    documents: Sequence[DocumentRecord],
+    semantic_id_mentions: Sequence[SemanticIdMention],
+    record_items: Sequence[RecordItem],
+    heading_ranges_by_doc_id: dict[str, tuple[HeadingRecord, ...]],
+) -> tuple[SemanticIdMention, ...]:
+    mentions: list[SemanticIdMention] = []
+    seen: set[tuple[str, str, int]] = set()
+
+    for mention in sorted(semantic_id_mentions, key=lambda entry: (entry.doc_id, entry.line_number, entry.semantic_id)):
+        if mention.is_external:
+            continue
+        try:
+            item_key = normalize_item_key(mention.semantic_id)
+        except ValueError:
+            continue
+        key = (mention.doc_id, item_key, mention.line_number)
+        if key in seen:
+            continue
+        seen.add(key)
+        mentions.append(
+            SemanticIdMention(
+                doc_id=mention.doc_id,
+                path=mention.path,
+                semantic_id=item_key,
+                line_number=mention.line_number,
+                from_anchor=mention.from_anchor,
+                is_external=False,
+            )
+        )
+
+    searchable_keys = tuple(sorted({_item_key for item in record_items if (_item_key := item.item_key) and _should_scan_item_key(_item_key)}))
+    if not searchable_keys:
+        return tuple(mentions)
+
+    for document in sorted(documents, key=lambda entry: entry.path):
+        if document.source_kind != "markdown" or document.extension != ".md":
+            continue
+        source_path = root / document.path
+        if not source_path.exists() or not source_path.is_file():
+            continue
+        try:
+            text = source_path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            text = source_path.read_text(encoding="utf-8", errors="replace")
+        lines = text.splitlines()
+        code_flags = _scan_code_lines(lines)
+        for line_number, line in enumerate(lines, start=1):
+            if code_flags[line_number]:
+                continue
+            for item_key in searchable_keys:
+                if not _item_key_regex(item_key).search(line):
+                    continue
+                key = (document.doc_id, item_key, line_number)
+                if key in seen:
+                    continue
+                seen.add(key)
+                mentions.append(
+                    SemanticIdMention(
+                        doc_id=document.doc_id,
+                        path=document.path,
+                        semantic_id=item_key,
+                        line_number=line_number,
+                        from_anchor=_anchor_for_line(heading_ranges_by_doc_id.get(document.doc_id, ()), line_number),
+                        is_external=False,
+                    )
+                )
+
+    return tuple(sorted(mentions, key=lambda entry: (entry.doc_id, entry.line_number, entry.semantic_id)))
+
+
+def _should_scan_item_key(item_key: str) -> bool:
+    if is_semantic_id(item_key):
+        return True
+    return len(item_key) >= 4 and any(char.isdigit() or char in "._-" for char in item_key)
+
+
+@lru_cache(maxsize=1024)
+def _item_key_regex(item_key: str) -> re.Pattern[str]:
+    boundary = r"A-Za-z0-9_.-"
+    flags = 0 if is_semantic_id(item_key) else re.IGNORECASE
+    return re.compile(rf"(?<![{boundary}]){re.escape(item_key)}(?![{boundary}])", flags)
+
+
+def _scan_code_lines(lines: Sequence[str]) -> list[bool]:
+    code_flags = [False] * (len(lines) + 1)
+    in_fence = False
+    fence_char = ""
+    fence_length = 0
+    for line_number, line in enumerate(lines, start=1):
+        match = _FENCE_RE.match(line)
+        if match:
+            marker = match.group("fence")
+            marker_char = marker[0]
+            marker_length = len(marker)
+            if not in_fence:
+                in_fence = True
+                fence_char = marker_char
+                fence_length = marker_length
+                code_flags[line_number] = True
+                continue
+            if marker_char == fence_char and marker_length >= fence_length:
+                code_flags[line_number] = True
+                in_fence = False
+                fence_char = ""
+                fence_length = 0
+                continue
+        if in_fence:
+            code_flags[line_number] = True
+    return code_flags
+
+
+def _anchor_for_line(headings: Sequence[HeadingRecord], line_number: int) -> str | None:
+    for heading in headings:
+        if heading.line_start <= line_number <= heading.line_end:
+            return heading.anchor
+    return None
 
 
 def _build_filename_index(file_records: Sequence[FileRecord]) -> dict[str, tuple[str, ...]]:

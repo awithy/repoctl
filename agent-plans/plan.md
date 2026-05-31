@@ -532,7 +532,7 @@ Read-only references:
 
 ---
 
-## Task 9: Generalize linker and semantic ID handling
+## Task 9: Generalize linker and semantic ID handling - DONE
 
 ### Goal
 

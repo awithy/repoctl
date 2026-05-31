@@ -160,6 +160,7 @@ def _run_index_build() -> tuple[dict[str, Path], dict[str, object]]:
         markdown_result.headings,
         markdown_result.links,
         markdown_result.semantic_id_mentions,
+        extraction_result.items,
     )
     combined_relationships = tuple(
         sorted(

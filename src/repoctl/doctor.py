@@ -73,11 +73,11 @@ def run_doctor(
             write_text(reports["stale_index"], render_stale_index_report(stale_payload))
             _write_or_preserve_count_report(
                 reports["unresolved_item_ids"],
-                heading="Unresolved internal semantic ID report",
+                heading="Unresolved item mention report",
                 generated_by="repoctl index doctor",
-                summary_key="Unresolved internal semantic IDs",
+                summary_key="Unresolved item-like mentions",
                 count=_extract_nested_int(stats, "relationships", "unresolved_item_ids"),
-                empty_message="No unresolved internal semantic IDs detected.",
+                empty_message="No unresolved item-like mentions detected.",
             )
 
         payload = {
